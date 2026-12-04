@@ -16,22 +16,30 @@ screen = pygame.display.set_mode((600, 700))   # Create a 600 by 700 pixel windo
 pygame.display.set_caption("Pioneer Clicker")  # Text shown in the window's title bar
 font = pygame.font.Font(None, 48)              # Default font, size 48
 clock = pygame.time.Clock()                    # Controls how fast the loop runs
+click_sound = pygame.mixer.Sound("click.wav")    # NEW
 
 # Load Pete's picture and the Store logo (the upgrade button).
 # Pete's file is 535 x 466 pixels, too big for the window, so we shrink it.
 click_img = pygame.image.load("pete.png")
 logo_img = pygame.image.load("Store.png")
 click_img = pygame.transform.scale(click_img, (300, 261))
+logo_img = pygame.transform.scale(logo_img, (180, 90))
 
 # A "rect" is a rectangle that holds the position and size of an image.
 # We use rects to know where to draw images and to detect mouse clicks.
 click_rect = click_img.get_rect(topleft=(150, 30))    # Pete sits near the top
-logo_rect = logo_img.get_rect(topleft=(180, 540))     # Logo sits below the text
+logo_rect = logo_img.get_rect(topleft=(35, 540))      # PPC upgrade, left side
 
 # === GAME VARIABLES ===
 score = 0     # How many points the player has earned
 ppc = 1       # Points Per Click, how much each click is worth
 cost = 100    # How much the next upgrade costs
+
+# Auto-income upgrade variables.
+auto_cost = 300       # Cost of the next auto-income upgrade
+pps = 0               # Points Per Second added to the score
+auto_rect = pygame.Rect(335, 540, 180, 90)
+last_income_update = pygame.time.get_ticks()
 
 # === MAIN GAME LOOP ===
 # This loop runs over and over until the player closes the window.
@@ -49,12 +57,26 @@ while running:
             # collidepoint checks if the mouse position is inside the rect.
             if click_rect.collidepoint(event.pos):
                 score = score + ppc          # Reward the player with ppc points
-
+                click_sound.play()                  # NEW
+                
             # Did the player click on the logo AND have enough score to afford it?
             if logo_rect.collidepoint(event.pos) and score >= cost:
                 score = score - cost         # Pay the cost
                 ppc = ppc + 1                # Each click is now worth one more point
                 cost = int(cost * 1.5)       # NEW: next upgrade costs 50 percent more
+
+            # Buy the auto-income upgrade: it costs 300, then costs 1.5x more.
+            if auto_rect.collidepoint(event.pos) and score >= auto_cost:
+                score = score - auto_cost
+                pps = pps + 1
+                auto_cost = int(auto_cost * 1.5)
+
+    # Add income once per second for each auto-income upgrade level.
+    current_time = pygame.time.get_ticks()
+    if current_time - last_income_update >= 1000:
+        elapsed_seconds = (current_time - last_income_update) // 1000
+        score = score + (pps * elapsed_seconds)
+        last_income_update = last_income_update + (elapsed_seconds * 1000)
 
     # --- Draw everything to the screen ---
     # Always fill the background first, otherwise old frames stay visible.
@@ -67,11 +89,22 @@ while running:
     # The True means "smooth the edges". (0, 0, 0) is black.
     screen.blit(font.render(f"Score: {score}", True, (0, 0, 0)), (200, 360))
     screen.blit(font.render(f"PPC: {ppc}", True, (0, 0, 0)), (200, 410))
-    screen.blit(font.render(f"Upgrade: {cost}", True, (0, 0, 0)), (200, 460))
+    screen.blit(font.render(f"PPS: {pps}", True, (0, 0, 0)), (200, 460))
 
-    # Only show the logo (the upgrade button) when the player can afford it.
-    if score >= cost:                                               # NEW
-        screen.blit(logo_img, logo_rect)                            # CHANGED: indented
+    # Draw both upgrade controls at all times.
+    small_font = pygame.font.Font(None, 28)
+
+    # PPC upgrade: left side, Store image with its cost underneath.
+    screen.blit(logo_img, logo_rect)
+    if score >= cost:
+        pygame.draw.rect(screen, (255, 140, 0), logo_rect, 6)
+    screen.blit(small_font.render(f"PPC +1  Cost: {cost}", True, (0, 0, 0)), (35, 635))
+
+    # PPS upgrade: right side, use the same Store image and layout.
+    screen.blit(logo_img, auto_rect)
+    if score >= auto_cost:
+        pygame.draw.rect(screen, (255, 140, 0), auto_rect, 6)
+    screen.blit(small_font.render(f"PPS +1  Cost: {auto_cost}", True, (0, 0, 0)), (335, 635))
 
     # Tell PyGame to actually show everything we just drew this frame.
     pygame.display.flip()
